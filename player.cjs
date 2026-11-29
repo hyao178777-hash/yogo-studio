@@ -18,7 +18,9 @@ const voice=new VoiceState(initial.voiceProviders);
 let audioObserver=null,voicePoll=null,lastVoiceActive=false,codexDial=null;
 let animationId=null;
 for(const id of Object.values(initial.stateAnimations))animations.get(id);
-const {Watcher,GlobalWatcher}=require('./codex-watch.cjs');
+const {Watcher,GlobalWatcher,aggregate}=require('./codex-watch.cjs');
+const {AgentStates}=require('./agents.cjs');
+const agents=new AgentStates();
 const token=crypto.randomBytes(24).toString('hex');
 let keyboard=null,state='stopped',started=0,timer=null,lastError='',frames=0;
 let shuttingDown=false;
@@ -30,10 +32,15 @@ let mode='auto',watcher=null,follow=null;
 const selectableSessions=new Map();
 const {Attention}=require('./attention.cjs');
 const attention=new Attention();
+// Codex sessions plus other agents (global scope only); Codex permission hooks overlay last.
+function combine(snapshot){
+  const entries=watcher?.states?[...watcher.states.values()]:[snapshot];
+  const others=snapshot.scope==='全局任务'?agents.entries():[];
+  const base=others.length?{...snapshot,...aggregate([...entries,...others])}:snapshot;
+  return attention.overlay(base,entries,snapshot.scope==='当前任务'?snapshot.sessionId:null);
+}
 function refreshFollow(){
-  const base=watcher?.snapshot()||{state:'stopped'};
-  const entries=watcher?.states?[...watcher.states.values()]:[base];
-  follow=attention.overlay(base,entries,base.scope==='当前任务'?base.sessionId:null);
+  follow=combine(watcher?.snapshot()||{state:'stopped'});
   applyFollow();
 }
 function applyFollow(){
@@ -107,7 +114,7 @@ function withKeyboard(action){
   const wired=devices().some(d=>d.productId===0x119b),borrowed=new Yogo({wireless:!wired});
   try{return action(borrowed);}finally{borrowed.stop();}
 }
-function status(){return {appId:'yogo75-codex-status',version:require('./package.json').version,instance:__dirname,animationId,voice:{enabled:initial.voiceEnabled,...voice.snapshot(),demo:state==='voice'&&mode==='manual'},codexDial:codexDial?.snapshot()??{enabled:false},keyboardPreset:keyboardPreset.snapshot(),backlightSync:initial.backlightSync,backlightError,animationErrors:animations.errors,state,frames,backlightFrames,error:lastError,mode,follow,hookLastEvent:attention.lastEvent,releasedFor,resultDisplayMs,connection:keyboard?(keyboard.size===32?'2.4G 接收器':'USB 有线'):null,stats:keyboard?.stats??null};}
+function status(){return {appId:'yogo75-codex-status',version:require('./package.json').version,instance:__dirname,animationId,voice:{enabled:initial.voiceEnabled,...voice.snapshot(),demo:state==='voice'&&mode==='manual'},codexDial:codexDial?.snapshot()??{enabled:false},keyboardPreset:keyboardPreset.snapshot(),backlightSync:initial.backlightSync,backlightError,animationErrors:animations.errors,state,frames,backlightFrames,error:lastError,mode,follow,hookLastEvent:attention.lastEvent,agents:agents.snapshot(),agentLastEvent:agents.lastEvent,releasedFor,resultDisplayMs,connection:keyboard?(keyboard.size===32?'2.4G 接收器':'USB 有线'):null,stats:keyboard?.stats??null};}
 function updateSettings(patch){
  const valid=settings.validatePatch(patch);
  if(valid.stateAnimations)valid.stateAnimations={...initial.stateAnimations,...valid.stateAnimations};
@@ -135,7 +142,7 @@ const server=http.createServer((req,res)=>{
   if(req.method==='GET'&&req.url==='/animations')return reply(res,200,animations.list());
   if(req.method==='GET'&&req.url==='/preview')return reply(res,200,state==='stopped'?Array.from({length:36},()=>[0,0,0]):displayFrame(Date.now()-started));
   if(req.method==='GET'&&req.url==='/status')return reply(res,200,status());
-  if(req.method==='POST'&&['/state','/auto','/scope','/stop','/shutdown','/attention','/voice','/keyboard-preset','/settings','/import-animation'].includes(req.url)){
+  if(req.method==='POST'&&['/state','/auto','/scope','/stop','/shutdown','/attention','/agent','/voice','/keyboard-preset','/settings','/import-animation'].includes(req.url)){
     if(req.headers['x-player-token']!==token||(req.headers.origin&&req.headers.origin!==base))return reply(res,403,{error:'Request rejected'});
     let body='';req.on('data',c=>{body+=c;if(body.length>(req.url==='/import-animation'?2*1024*1024:8192))req.destroy();});
     req.on('end',()=>{try{
@@ -151,6 +158,7 @@ const server=http.createServer((req,res)=>{
       else if(req.url==='/scope'){const {scope,sessionId}=JSON.parse(body);if(!['global','current'].includes(scope))throw new Error('Invalid scope');const patch={scope};if(scope==='current'){const config=settings.read(),file=selectableSessions.get(sessionId)||(sessionId===config.sessionId?config.transcript:null);if(!file||!fs.existsSync(file))throw new Error('请先选择一个存在的本地任务');patch.sessionId=sessionId;patch.transcript=file;}settings.savePatch(patch);watcher?.close();mode='auto';setupWatch();}
       else if(req.url==='/auto'){mode='auto';refreshFollow();}
       else if(req.url==='/attention'){attention.accept(JSON.parse(body));refreshFollow();}
+      else if(req.url==='/agent'){agents.accept(JSON.parse(body));refreshFollow();}
       else if(req.url==='/voice'){if(!initial.voiceEnabled)throw new Error('Voice monitoring is disabled');voice.accept(JSON.parse(body));applyFollow();}
       else if(req.url==='/state'){mode='manual';start(JSON.parse(body).state);}
       else {mode='manual';stop();}
@@ -168,6 +176,7 @@ server.listen(initial.port,'127.0.0.1',()=>{
   const port=server.address().port;fs.writeFileSync(path.join(settings.local,'runtime.json'),JSON.stringify({port,pid:process.pid,url:`http://127.0.0.1:${port}`}));console.log(`PLAYER http://127.0.0.1:${port}`);
   setupWatch();
   if(process.env.YOGO_PARENT_PID){const parent=Number(process.env.YOGO_PARENT_PID);setInterval(()=>{try{process.kill(parent,0);}catch{shutdown();}},2000).unref();}
+  setInterval(()=>{if(agents.prune())refreshFollow();},30000).unref();
   setInterval(()=>{if(mode==='auto'&&!keyboard&&(voice.snapshot().active||['busy','waiting'].includes(follow?.state))){try{if(devices().length)applyFollow();}catch{}}},5000).unref();
   if(initial.voiceEnabled){audioObserver=new AudioObserver(voice,settings.local,refreshVoice);audioObserver.start();voicePoll=setInterval(refreshVoice,250);}
   if(initial.codexDialEnabled){codexDial=new CodexDial(settings.local);codexDial.start();}
@@ -178,8 +187,7 @@ function setupWatch(){
     if(config.scope==='current'&&(!config.sessionId||!config.transcript))throw new Error('仅当前任务需要在 config.json 设置 sessionId 和 transcript；请使用全局模式或手动试播。');
     const Watch=config.scope==='global'?GlobalWatcher:Watcher;
     watcher=new Watch(config,snapshot=>{
-      const entries=watcher?.states?[...watcher.states.values()]:[snapshot];
-      follow=attention.overlay(snapshot,entries,snapshot.scope==='当前任务'?snapshot.sessionId:null);
+      follow=combine(snapshot);
       // Deliberately omit conversation text and error messages from the audit trail.
       const log=path.join(settings.local,'events.jsonl');
       if(fs.existsSync(log)&&fs.statSync(log).size>1024*1024){fs.copyFileSync(log,log+'.previous');fs.writeFileSync(log,'');}

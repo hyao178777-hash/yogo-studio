@@ -39,6 +39,28 @@ Windows便携包在项目目录运行：
 
 退出播放器后钩子静默返回，不会自动拉起播放器。不需要 ATK 客户端。
 
+## 其他 agent：Claude Code 与自定义来源
+
+全局模式下，Codex 会话之外的 agent 也参与同一套优先级（等待 > 执行中 > 错误 > 完成）。只记录 agent 标识、会话标识和状态，不记录提示词、命令或输出。
+
+Claude Code：在程序目录运行（桌面版用随包 Node，并把 `YOGO_DATA_DIR` 设为桌面数据目录）：
+
+```powershell
+$env:YOGO_DATA_DIR="$env:APPDATAYOGO Studio"
+& "<安装目录>esourcesuntime
+ode.exe" "<安装目录>esourcesappscriptsinstall-agent-hooks.cjs"
+```
+
+脚本向 `~/.claude/settings.json`（或 `CLAUDE_CONFIG_DIR`）合并显示钩子，保留其他钩子与设置，修改前备份；加 `--remove` 卸载。新开的 Claude Code 会话（含桌面版 Code 标签页）生效。事件对应：`UserPromptSubmit`/`PostToolUse` → 执行中，`PermissionRequest`、`AskUserQuestion`、`ExitPlanMode` 和权限通知 → 等待，`Stop` → 完成，`StopFailure` → 错误，`SessionEnd` → 移除。中断不会触发 `Stop`，所以执行中/等待在 15 分钟无事件后自动失效。
+
+其他 agent 或脚本：在开始、等待、结束时调用
+
+```sh
+node agent-hook.cjs <agent-id> --session <会话ID> --state <busy|waiting|done|error|stopped> --data <数据目录>
+```
+
+使用 Claude 风格 hooks 的工具可以直接 `node agent-hook.cjs <agent-id> --data <数据目录>`，从标准输入读取钩子 JSON。也可带令牌 `POST /agent` `{"agent","session","state"}`。脚本只连接本机本应用实例，不输出内容、不做授权决定。
+
 ## 信号来源与边界
 
 - `PermissionRequest` 开始显示问号。它表示即将请求权限；其他策略钩子仍可能直接批准或拒绝。
