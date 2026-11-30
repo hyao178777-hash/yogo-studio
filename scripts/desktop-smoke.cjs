@@ -75,7 +75,18 @@ async function main() {
     const preview = await (await get('/catalog-preview?id=done&ms=1100')).json();
     assert.equal(preview.pixels.length, 36);
     assert.equal(preview.keys.length, 84);
-    console.log(JSON.stringify({result:'passed', version:status.version, ...platform, checks:['bundled runtime','native helper presence','no packaged personal data','isolated backend startup','UI and offline model resources','user documentation','read-only animation preview']}, null, 2));
+    assert.equal((await fetch(url+'/stop',{method:'POST',headers:{'X-Player-Token':token},signal:AbortSignal.timeout(5000)})).status,200);
+    const {definition} = require(path.join(root,'scripts/install-agent-hooks.cjs'));
+    const hook = definition({exe:node,dataDir:data}).Stop[0].hooks[0];
+    for (const [event,state] of [['UserPromptSubmit','busy'],['PermissionRequest','waiting'],['Stop','done'],['SessionEnd','stopped']]) {
+      const run = spawnSync(hook.command,hook.args,{input:JSON.stringify({hook_event_name:event,session_id:'package-smoke'}),encoding:'utf8',windowsHide:true,timeout:5000});
+      assert.equal(run.status,0,run.error?.message||run.stderr);
+      assert.equal(run.stdout,'');
+      const current = await (await get('/status')).json();
+      assert.equal(current.follow.state,state,event);
+      assert.equal(current.connection,null,'Hook smoke check must not open a keyboard');
+    }
+    console.log(JSON.stringify({result:'passed', version:status.version, ...platform, checks:['bundled runtime','native helper presence','no packaged personal data','isolated backend startup','UI and offline model resources','user documentation','read-only animation preview','Claude Code display hook']}, null, 2));
   } finally {
     if (child?.pid && child.exitCode === null) {
       if (url && token) await fetch(url + '/shutdown', {method:'POST', headers:{'X-Player-Token':token}, signal:AbortSignal.timeout(3000)}).catch(() => {});

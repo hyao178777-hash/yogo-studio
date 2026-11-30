@@ -43,6 +43,17 @@ function refreshFollow(){
   follow=combine(watcher?.snapshot()||{state:'stopped'});
   applyFollow();
 }
+function startAgentBatch(){
+  if(!(watcher instanceof GlobalWatcher))return true;
+  if(watcher.hasActive())return false;
+  watcher.clearResults();
+  return true;
+}
+function startCodexBatch(){
+  if(agents.hasActive())return false;
+  agents.clearResults();
+  return true;
+}
 function applyFollow(){
   if(mode!=='auto')return;
   try{
@@ -52,7 +63,7 @@ function applyFollow(){
       return;
     }
     if(!follow){if(state==='voice')stop();return;}
-    if(follow.error||follow.state==='stopped')stop();
+    if(follow.state==='stopped'||follow.error&&!(follow.scope==='全局任务'&&agents.entries().length))stop();
     else if(releasedFor===follow.state&&!['busy','waiting'].includes(follow.state)){if(state==='voice')stop();return;}
     else if(state!==follow.state||!keyboard||state==='waiting'&&releaseTimer)start(follow.state);
   }catch(e){lastError=e.message;try{stop();}catch{}}
@@ -158,7 +169,7 @@ const server=http.createServer((req,res)=>{
       else if(req.url==='/scope'){const {scope,sessionId}=JSON.parse(body);if(!['global','current'].includes(scope))throw new Error('Invalid scope');const patch={scope};if(scope==='current'){const config=settings.read(),file=selectableSessions.get(sessionId)||(sessionId===config.sessionId?config.transcript:null);if(!file||!fs.existsSync(file))throw new Error('请先选择一个存在的本地任务');patch.sessionId=sessionId;patch.transcript=file;}settings.savePatch(patch);watcher?.close();mode='auto';setupWatch();}
       else if(req.url==='/auto'){mode='auto';refreshFollow();}
       else if(req.url==='/attention'){attention.accept(JSON.parse(body));refreshFollow();}
-      else if(req.url==='/agent'){agents.accept(JSON.parse(body));refreshFollow();}
+      else if(req.url==='/agent'){agents.accept(JSON.parse(body),startAgentBatch);refreshFollow();}
       else if(req.url==='/voice'){if(!initial.voiceEnabled)throw new Error('Voice monitoring is disabled');voice.accept(JSON.parse(body));applyFollow();}
       else if(req.url==='/state'){mode='manual';start(JSON.parse(body).state);}
       else {mode='manual';stop();}
@@ -193,5 +204,5 @@ function setupWatch(){
       if(fs.existsSync(log)&&fs.statSync(log).size>1024*1024){fs.copyFileSync(log,log+'.previous');fs.writeFileSync(log,'');}
       fs.appendFileSync(log,JSON.stringify({at:new Date().toISOString(),scope:snapshot.scope,active:snapshot.active,failed:snapshot.failed,session:snapshot.sessionId,turn:snapshot.turnId,state:snapshot.state,event:snapshot.event,watchError:!!snapshot.error})+'\n');
       applyFollow();
-    });watcher.start();
+    },startCodexBatch);watcher.start();
   }catch(e){follow={error:e.message,state:'stopped'};try{stop();}catch{}}}

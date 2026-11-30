@@ -43,15 +43,32 @@ Windows便携包在项目目录运行：
 
 全局模式下，Codex 会话之外的 agent 也参与同一套优先级（等待 > 执行中 > 错误 > 完成）。只记录 agent 标识、会话标识和状态，不记录提示词、命令或输出。
 
-Claude Code：在程序目录运行（桌面版用随包 Node，并把 `YOGO_DATA_DIR` 设为桌面数据目录）：
+Claude Code 需要 **2.1.295 或更新版本**。先启动 YOGO Studio 并选择「全局任务」，再用下列命令安装显示钩子。
+
+Windows 桌面版（把第一行换成实际安装目录）：
 
 ```powershell
-$env:YOGO_DATA_DIR="$env:APPDATAYOGO Studio"
-& "<安装目录>esourcesuntime
-ode.exe" "<安装目录>esourcesappscriptsinstall-agent-hooks.cjs"
+$installDir = 'C:\Path\To\YOGO Studio'
+$env:YOGO_DATA_DIR = Join-Path $env:APPDATA 'YOGO Studio'
+& (Join-Path $installDir 'resources\runtime\node.exe') (Join-Path $installDir 'resources\app\scripts\install-agent-hooks.cjs')
 ```
 
-脚本向 `~/.claude/settings.json`（或 `CLAUDE_CONFIG_DIR`）合并显示钩子，保留其他钩子与设置，修改前备份；加 `--remove` 卸载。新开的 Claude Code 会话（含桌面版 Code 标签页）生效。事件对应：`UserPromptSubmit`/`PostToolUse` → 执行中，`PermissionRequest`、`AskUserQuestion`、`ExitPlanMode` 和权限通知 → 等待，`Stop` → 完成，`StopFailure` → 错误，`SessionEnd` → 移除。中断不会触发 `Stop`，所以执行中/等待在 15 分钟无事件后自动失效。
+Mac 桌面版（应用安装在「应用程序」中）：
+
+```sh
+resources='/Applications/YOGO Studio.app/Contents/Resources'
+YOGO_DATA_DIR="$HOME/Library/Application Support/YOGO Studio" \
+  "$resources/runtime/node" "$resources/app/scripts/install-agent-hooks.cjs"
+```
+
+源码目录可运行 `node scripts/install-agent-hooks.cjs`。Windows 便携包从包根目录运行 `.\runtime\node.exe scripts/install-agent-hooks.cjs`，Mac 便携包使用 `./runtime/node scripts/install-agent-hooks.cjs`。播放器使用自定义数据目录时，安装前把 `YOGO_DATA_DIR` 设为同一个目录。
+
+安装器把显示钩子合并到 `~/.claude/settings.json`（或 `CLAUDE_CONFIG_DIR` 指定目录），保留其他钩子和设置，写入前备份。卸载时给同一条安装命令追加 `--remove`。安装或卸载后，新开 Claude Code 会话使设置生效。
+
+- 提交请求或工具返回（含工具失败）进入执行中。
+- 权限请求、计划确认或向用户提问进入等待。
+- `Stop` 显示完成，`StopFailure` 显示错误，`SessionEnd` 移除会话。
+- 执行中或等待约 15 分钟无新事件后会清除，覆盖中断后未收到结束事件的情况。
 
 其他 agent 或脚本：在开始、等待、结束时调用
 

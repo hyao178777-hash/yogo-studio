@@ -25,7 +25,7 @@ Mac 的说明在 `/Applications/YOGO Studio.app/Contents/Resources/app/AI_SETUP.
 
 ## 当前版本
 
-`0.9.0-beta.14`，提供 Mac Apple Silicon 与 Windows x64 安装包。Mac 使用 ad-hoc 签名，尚无 Apple Developer ID 签名与公证；Windows 安装包没有发布者代码签名，首次打开可能出现系统安全提示。请核对下载来源与 SHA-256，只通过系统正常界面放行可信文件。
+`0.9.0-beta.15`，提供 Mac Apple Silicon 与 Windows x64 安装包。Mac 使用 ad-hoc 签名，尚无 Apple Developer ID 签名与公证；Windows 安装包没有发布者代码签名，首次打开可能出现系统安全提示。请核对下载来源与 SHA-256，只通过系统正常界面放行可信文件。
 
 [已验证范围与限制](VALIDATION.md) · [开发与构建](DESKTOP.md) · [动画格式](ANIMATIONS.md) · [语音接入](VOICE.md)
 

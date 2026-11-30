@@ -89,7 +89,9 @@ function aggregate(entries){
   return {state:waiting?'waiting':active?'busy':failed?'error':values.some(x=>x.state==='done')?'done':'stopped',active,failed,waiting};
 }
 class GlobalWatcher {
-  constructor(config,onChange){this.config=config;this.onChange=onChange;this.watchers=new Map();this.states=new Map();this.error='';this.last='';this.scanAt=0;}
+  constructor(config,onChange,startBatch=()=>true){this.config=config;this.onChange=onChange;this.startBatch=startBatch;this.watchers=new Map();this.states=new Map();this.error='';this.last='';this.scanAt=0;}
+  hasActive(){return [...this.states.values()].some(x=>['busy','waiting'].includes(x.state));}
+  clearResults(){for(const [file,s] of this.states)if(!['busy','waiting'].includes(s.state))this.states.delete(file);}
   discover(){
     const walk=dir=>{for(const e of fs.readdirSync(dir,{withFileTypes:true})){
       const file=path.join(dir,e.name);if(e.isDirectory())walk(file);
@@ -100,7 +102,7 @@ class GlobalWatcher {
         if(meta.type!=='session_meta'||!meta.payload?.id)continue;
         const w=new Watcher({sessionId:meta.payload.id,transcript:file},s=>{
           // A new batch starts after all previous work has settled. Clear past results.
-          if(['busy','waiting'].includes(s.state)&&!['busy','waiting'].includes(this.states.get(file)?.state)&&![...this.states.values()].some(x=>['busy','waiting'].includes(x.state)))this.states.clear();
+          if(['busy','waiting'].includes(s.state)&&!this.hasActive()&&this.startBatch())this.clearResults();
           this.states.set(file,s);
         });
         // Old archives are baselined once, then still watched for resumed work.
@@ -108,7 +110,9 @@ class GlobalWatcher {
         if(Date.now()-stat.mtimeMs>24*60*60*1000){w.offset=stat.size;w.lifecycle.accept(meta);w.ready=true;}
         this.watchers.set(file,w);
       }
-    }};walk(this.config.sessionsRoot);
+    }};
+    // Claude-only installs may not have a Codex sessions directory yet.
+    try{walk(this.config.sessionsRoot);}catch(e){if(e.code!=='ENOENT'||e.path!==this.config.sessionsRoot)throw e;}
   }
   poll(){
     try{
