@@ -5,7 +5,7 @@ if(!['source','windows','macos'].includes(kind))throw new Error('Use source, win
 if(kind==='macos'&&process.platform!=='darwin')throw new Error('macOS portable builds require macOS');
 const names=['package.json','package-lock.json','START_HERE.md','AI_SETUP.md','start.cmd','config.example.json','.gitignore','README.md','RELEASE_NOTES.md','LICENSE','THIRD_PARTY_NOTICES.md','ANIMATIONS.md','launch.vbs','Yogo 75 codex状态适配.vbs','setup.cmd','setup-hooks.cmd','doctor.cmd','start.command','doctor.command','MACOS.md','player.cjs','player.html','settings.cjs','launcher.cjs','cli.cjs','codex-watch.cjs','yogo-hid.cjs','keyboard-preset.cjs','animations.cjs','builtin-animations.cjs','backlight.cjs','voice-animation.cjs','voice-state.cjs','voice-monitor.cjs','codex-dial.cjs','VOICE.md','attention.cjs','hook.cjs','HOOKS.md','animations','test','scripts','.github'];
 const {version}=require('../package.json');
-names.push('VALIDATION.md','voice-client.cjs','ui','desktop','electron-builder.json','DESKTOP.md');
+names.push('VALIDATION.md','voice-client.cjs','agents.cjs','agent-hook.cjs','ui','desktop','electron-builder.json','DESKTOP.md');
 function copyProductionModules(destination){
  const lock=require('../package-lock.json');
  for(const [relative,entry] of Object.entries(lock.packages||{}))if(relative.startsWith('node_modules/')&&!entry.dev){fs.cpSync(path.join(root,relative),path.join(destination,relative),{recursive:true});}

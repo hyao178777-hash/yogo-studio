@@ -39,6 +39,45 @@ Windows便携包在项目目录运行：
 
 退出播放器后钩子静默返回，不会自动拉起播放器。不需要 ATK 客户端。
 
+## 其他 agent：Claude Code 与自定义来源
+
+全局模式下，Codex 会话之外的 agent 也参与同一套优先级（等待 > 执行中 > 错误 > 完成）。只记录 agent 标识、会话标识和状态，不记录提示词、命令或输出。
+
+Claude Code 需要 **2.1.295 或更新版本**。先启动 YOGO Studio 并选择「全局任务」，再用下列命令安装显示钩子。
+
+Windows 桌面版（把第一行换成实际安装目录）：
+
+```powershell
+$installDir = 'C:\Path\To\YOGO Studio'
+$env:YOGO_DATA_DIR = Join-Path $env:APPDATA 'YOGO Studio'
+& (Join-Path $installDir 'resources\runtime\node.exe') (Join-Path $installDir 'resources\app\scripts\install-agent-hooks.cjs')
+```
+
+Mac 桌面版（应用安装在「应用程序」中）：
+
+```sh
+resources='/Applications/YOGO Studio.app/Contents/Resources'
+YOGO_DATA_DIR="$HOME/Library/Application Support/YOGO Studio" \
+  "$resources/runtime/node" "$resources/app/scripts/install-agent-hooks.cjs"
+```
+
+源码目录可运行 `node scripts/install-agent-hooks.cjs`。Windows 便携包从包根目录运行 `.\runtime\node.exe scripts/install-agent-hooks.cjs`，Mac 便携包使用 `./runtime/node scripts/install-agent-hooks.cjs`。播放器使用自定义数据目录时，安装前把 `YOGO_DATA_DIR` 设为同一个目录。
+
+安装器把显示钩子合并到 `~/.claude/settings.json`（或 `CLAUDE_CONFIG_DIR` 指定目录），保留其他钩子和设置，写入前备份。卸载时给同一条安装命令追加 `--remove`。安装或卸载后，新开 Claude Code 会话使设置生效。
+
+- 提交请求或工具返回（含工具失败）进入执行中。
+- 权限请求、计划确认或向用户提问进入等待。
+- `Stop` 显示完成，`StopFailure` 显示错误，`SessionEnd` 移除会话。
+- 执行中或等待约 15 分钟无新事件后会清除，覆盖中断后未收到结束事件的情况。
+
+其他 agent 或脚本：在开始、等待、结束时调用
+
+```sh
+node agent-hook.cjs <agent-id> --session <会话ID> --state <busy|waiting|done|error|stopped> --data <数据目录>
+```
+
+使用 Claude 风格 hooks 的工具可以直接 `node agent-hook.cjs <agent-id> --data <数据目录>`，从标准输入读取钩子 JSON。也可带令牌 `POST /agent` `{"agent","session","state"}`。脚本只连接本机本应用实例，不输出内容、不做授权决定。
+
 ## 信号来源与边界
 
 - `PermissionRequest` 开始显示问号。它表示即将请求权限；其他策略钩子仍可能直接批准或拒绝。

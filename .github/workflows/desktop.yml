@@ -45,6 +45,16 @@ jobs:
           test -n "$archive"
           ditto -x -k "$archive" "$RUNNER_TEMP/yogo-unpacked"
           node scripts/desktop-smoke.cjs "$RUNNER_TEMP/yogo-unpacked/YOGO Studio.app/Contents/Resources"
+      - name: Check the macOS portable ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run pack:macos
+          archive=$(find dist -maxdepth 1 -name '*-macos-*-portable.zip' -print -quit)
+          test -n "$archive"
+          ditto -x -k "$archive" "$RUNNER_TEMP/yogo-portable"
+          root=$(find "$RUNNER_TEMP/yogo-portable" -mindepth 1 -maxdepth 1 -type d -print -quit)
+          "$root/runtime/node" --test "$root/test/agents.test.cjs"
       - name: Record package identity and checksums
         run: node scripts/desktop-artifact-info.cjs
       - uses: actions/upload-artifact@v4
@@ -87,6 +97,16 @@ jobs:
         run: npm run build:windows
       - name: Check packaged runtime
         run: node scripts/desktop-smoke.cjs dist/desktop/win-unpacked/resources
+      - name: Check the Windows portable ZIP
+        shell: pwsh
+        run: |
+          npm run pack:windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = Get-ChildItem dist -Filter '*-windows-x64-portable.zip' | Select-Object -First 1
+          $unpacked = Join-Path $env:RUNNER_TEMP 'yogo-portable'
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $unpacked
+          $root = Get-ChildItem $unpacked -Directory | Select-Object -First 1
+          & (Join-Path $root.FullName 'runtime/node.exe') --test (Join-Path $root.FullName 'test/agents.test.cjs')
       - name: Record package identity and checksums
         run: node scripts/desktop-artifact-info.cjs
       - uses: actions/upload-artifact@v4

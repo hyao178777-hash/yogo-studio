@@ -25,6 +25,8 @@
 - 板载预设先执行 `cli.cjs preset check`；只有用户需要写入时才执行 install，保留自动备份并验证。它修改波轮左右/按下及两颗自定义键；不要刷固件或改其他宏。换系统后重新检查映射。
 - 可选权限等待 hooks 见 HOOKS.md：合并配置并保留已有 hooks，由用户在 Codex 中审阅信任，不自动批准权限。
 
+- 用户使用 Claude Code 或其他 agent 时，按 HOOKS.md“其他 agent”一节运行 `scripts/install-agent-hooks.cjs`（设置 `YOGO_DATA_DIR`），或为其他工具接入 `agent-hook.cjs`。保留已有 hooks。
+
 ## 3. 其他语音软件
 
 见 VOICE.md。现成微信输入法适配不代表所有输入法已适配。可将软件自身的收音开始/音量/停止回调接入本地事件接口；不能把模型朗读当作收音。
