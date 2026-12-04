@@ -59,6 +59,7 @@ jobs:
         run: node scripts/desktop-artifact-info.cjs
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 7
           name: YOGO-Studio-macOS-Apple-Silicon
           path: |
             dist/desktop/*.dmg
@@ -111,6 +112,7 @@ jobs:
         run: node scripts/desktop-artifact-info.cjs
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 7
           name: YOGO-Studio-Windows-x64
           path: |
             dist/desktop/*.exe
